@@ -20,9 +20,16 @@ function meta_(id){return Drive.Files.get(id,{supportsAllDrives:true,fields:'id,
 function create_(parent,name,mime,bytes){return Drive.Files.create({name:name,parents:[parent],mimeType:mime},Utilities.newBlob(bytes,mime,name),{supportsAllDrives:true,ignoreDefaultVisibility:true,fields:'id,name'});}
 function installerRelevesTechniques(){
  var email=verifierAcces_();if(email!=='cedric.ledez@leroymerlin.fr')throw Error('Installation réservée au responsable.');
- var p=PropertiesService.getScriptProperties(),id=p.getProperty('DRIVE_CIBLE_ID');if(!id)throw Error('Renseigne DRIVE_CIBLE_ID dans les propriétés du script.');
- var target;try{target=Drive.Drives.get(id,{fields:'id,name'});}catch(e){throw Error('Drive partagé introuvable ou inaccessible. Copie son ID exact depuis la barre d’adresse, vérifie les droits et Drive API v3. '+e.message);}
- if(target.name.trim().toLowerCase()!=='fichier administration client')throw Error('Le Drive identifié ne porte pas le nom attendu.');
+ var p=PropertiesService.getScriptProperties(),id=p.getProperty('DRIVE_CIBLE_ID'),target=null;
+ var expected='fichier administration client';
+ if(id){try{var candidate=Drive.Drives.get(id.trim(),{fields:'id,name'});if(candidate.name.trim().toLowerCase()===expected)target=candidate;}catch(e){Logger.log('Identifiant configuré non reconnu : recherche par nom.');}}
+ if(!target){var matches=[],token;do{var opts={pageSize:100,fields:'nextPageToken,drives(id,name)'};if(token)opts.pageToken=token;var page=Drive.Drives.list(opts);(page.drives||[]).forEach(function(d){if(d.name.trim().toLowerCase()===expected)matches.push(d);});token=page.nextPageToken;}while(token);
+ if(matches.length!==1)throw Error(matches.length?'Plusieurs Drives portent ce nom : renseigne leur identifiant exact.':'Aucun Drive partagé Fichier administration client accessible avec ce compte. Vérifie les droits auprès de ton administrateur.');
+ target=matches[0];}
+ id=target.id;
+ if(p.getProperty('V6_ROOT_ID')&&p.getProperty('V6_TARGET_ID')!==id)throw Error('Cible différente de celle déjà configurée.');
+ p.setProperty('DRIVE_CIBLE_ID',id);
+ Logger.log('Drive partagé reconnu : '+target.name);
  var lock=LockService.getScriptLock();lock.waitLock(30000);try{
  if(p.getProperty('V6_ROOT_ID')){if(p.getProperty('V6_TARGET_ID')!==id)throw Error('Cible différente de celle déjà configurée.');Logger.log('Installation déjà effectuée.');return;}
  var folder=Drive.Files.create({name:'Relevés techniques - VALIDATION',mimeType:'application/vnd.google-apps.folder',parents:[id]},null,{supportsAllDrives:true,ignoreDefaultVisibility:true,fields:'id'});
